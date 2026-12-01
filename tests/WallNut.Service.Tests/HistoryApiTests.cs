@@ -80,8 +80,12 @@ public sealed class HistoryApiTests : IAsyncLifetime
         Assert.Contains(MetricCatalog.OnBattery, metrics);
         Assert.DoesNotContain("battery.charge.low", metrics);
 
+        // The recorder samples once a second, but a slow CI runner (macOS) can miss ticks during the
+        // ~4s outage window, so wait for enough samples instead of assuming the fixed delays produced them.
+        var history = await Eventually(
+            () => c.GetHistoryAsync("sim", start, DateTimeOffset.UtcNow.AddSeconds(1), ["battery.charge", MetricCatalog.OnBattery]),
+            h => h.Series.Single(s => s.Metric == "battery.charge").Points.Count >= 4);
         var now = DateTimeOffset.UtcNow.AddSeconds(1);
-        var history = await c.GetHistoryAsync("sim", start, now, ["battery.charge", MetricCatalog.OnBattery]);
         var charge = history.Series.Single(s => s.Metric == "battery.charge");
         Assert.True(charge.Points.Count >= 4, $"only {charge.Points.Count} points");
         Assert.Equal("%", charge.Unit);
